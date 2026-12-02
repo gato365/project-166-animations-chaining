@@ -1,0 +1,29 @@
+---
+title: "animatedplyr2 demo"
+format: html
+---
+
+Run each chunk. The animation should appear directly below it.
+
+```{r}
+#| message: false
+library(dplyr)
+library(animatedplyr2)
+```
+
+```{r}
+mtcars |>
+  select(mpg, hp, wt) |>
+  mutate(kpl = 0.425 * mpg) |>
+  filter(hp > 100) |>
+  filter(wt < 3) |>
+  animate()
+```
+
+```{r}
+mtcars |>
+  select(cyl, mpg, hp) |>
+  group_by(cyl) |>
+  summarise(n = n(), mean_mpg = mean(mpg)) |>
+  animate()
+```

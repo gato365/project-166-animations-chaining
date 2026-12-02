@@ -16,10 +16,7 @@ library(dplyr)
 library(animatedplyr2)
 ```
 
-Write the pipeline as you normally would and add `animate()` as the last
-step. Each verb becomes one step of the animation. The code panel highlights
-the line being shown, and the status line gives the step number and the
-dimensions before and after.
+Write the pipeline as you normally would and add `animate()` as the last step. Each verb becomes one step of the animation. The code panel highlights the line being shown, and the status line gives the step number and the dimensions before and after.
 
 ## The motivating example
 
@@ -54,13 +51,12 @@ mtcars %>%
   filter(cyl == 4) %>%
   arrange(desc(mpg)) %>%
   select(mpg, hp) %>%
-  animate()
+  animate(max_cols = 3)
 ```
 
 ## Getting the data back
 
-`animate()` returns the animation. The data frames it passed through are
-available from it.
+`animate()` returns the animation. The data frames it passed through are available from it.
 
 ```{r}
 anim <- mtcars |>
