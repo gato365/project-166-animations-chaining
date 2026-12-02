@@ -1,0 +1,87 @@
+---
+title: "Single transformations"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Single transformations}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+Put `animate()` at the end of a pipe. With one verb in the pipe you get the
+animation of that one verb. Press **Play**, or step through with the arrow
+buttons. The **Data** tab shows the full data set before and after.
+
+## select()
+
+Columns that are not selected are marked, then removed.
+
+```{r}
+mtcars |>
+  select(mpg, hp, wt) |>
+  animate()
+```
+
+## filter()
+
+Each row is checked against the condition. Rows that fail are marked with the
+reason, then removed.
+
+```{r}
+mtcars |>
+  filter(mpg > 22) |>
+  animate()
+```
+
+## mutate()
+
+New columns appear on the right. A column that is overwritten is highlighted
+only in the cells whose value changed.
+
+```{r}
+mtcars |>
+  select(mpg, wt) |>
+  mutate(kpl = 0.425 * mpg, wt = round(wt)) |>
+  animate()
+```
+
+## arrange()
+
+Rows slide into sorted order. Nothing is added or removed.
+
+```{r}
+mtcars |>
+  select(mpg, cyl, hp) |>
+  arrange(cyl, desc(mpg)) |>
+  animate()
+```
+
+## group_by()
+
+Grouping changes no values. Rows get a coloured stripe showing the group they
+now belong to.
+
+```{r}
+mtcars |>
+  select(cyl, mpg, hp) |>
+  group_by(cyl) |>
+  animate()
+```
+
+## summarise()
+
+Without groups, every row collapses into a single row.
+
+```{r}
+mtcars |>
+  summarise(n = n(), mean_mpg = mean(mpg)) |>
+  animate()
+```

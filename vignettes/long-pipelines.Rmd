@@ -1,0 +1,73 @@
+---
+title: "Longer pipelines"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Longer pipelines}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+There is no limit on the number of steps. Click a line in the code panel to
+jump to that step, or use **Step ▶** to move one transformation at a time.
+
+## Eight transformations
+
+```{r}
+mtcars |>
+  select(mpg, cyl, hp, wt, am) |>
+  mutate(kpl = 0.425 * mpg) |>
+  filter(hp > 90) |>
+  mutate(power_to_weight = hp / wt) |>
+  arrange(desc(power_to_weight)) |>
+  filter(wt < 4) |>
+  group_by(cyl, am) |>
+  summarise(n = n(), kpl = mean(kpl), .groups = "drop") |>
+  animate()
+```
+
+## Twelve transformations
+
+```{r}
+mtcars |>
+  select(mpg, cyl, hp, wt, am) |>
+  mutate(kpl = 0.425 * mpg) |>
+  filter(hp > 90) |>
+  mutate(power_to_weight = hp / wt) |>
+  arrange(desc(power_to_weight)) |>
+  filter(wt < 4) |>
+  group_by(cyl, am) |>
+  summarise(n = n(), kpl = mean(kpl), .groups = "drop") |>
+  arrange(desc(kpl)) |>
+  mutate(rank = row_number()) |>
+  filter(rank <= 4) |>
+  select(rank, cyl, am, kpl) |>
+  animate()
+```
+
+## Checking a long pipeline at a glance
+
+`pipeline_summary()` gives the dimensions going in and out of every step,
+which is often the fastest way to spot a step that removed more than you
+expected.
+
+```{r}
+anim <- starwars |>
+  select(name, species, height, mass) |>
+  filter(!is.na(mass)) |>
+  mutate(bmi = mass / (height / 100)^2) |>
+  filter(species == "Human") |>
+  arrange(desc(bmi)) |>
+  animate()
+
+pipeline_summary(anim)
+anim
+```

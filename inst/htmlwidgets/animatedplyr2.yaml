@@ -1,0 +1,8 @@
+dependencies:
+  - name: animatedplyr2
+    version: 0.0.1
+    src: htmlwidgets/lib/animatedplyr2
+    script:
+      - core.js
+      - player.js
+    stylesheet: style.css

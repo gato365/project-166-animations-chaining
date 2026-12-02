@@ -1,0 +1,41 @@
+Package: animatedplyr2
+Type: Package
+Title: Animate Whole 'dplyr' Pipelines Step by Step
+Version: 0.0.0.9000
+Authors@R: c(
+    person("Immanuel", "Williams", email = "immanuelwilliams@gato365.com",
+           role = c("aut", "cre")))
+Description: Add a single animate() call to the end of an ordinary 'dplyr'
+    pipeline and get an interactive HTML animation of every transformation
+    in it. The pipeline's intermediate data frames are captured from the
+    unevaluated pipe expression, each step is compared with the one before
+    it by a verb-agnostic diff engine, and the result is rendered as an
+    'htmlwidget' that appears below the code chunk in 'Quarto' and
+    'R Markdown' documents. The player shows the current line of code, the
+    step number, the dimensions before and after each step, and lets the
+    reader inspect every intermediate data set.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends:
+    R (>= 4.1.0)
+Imports:
+    dplyr (>= 1.1.0),
+    htmlwidgets,
+    pillar,
+    rlang,
+    tidyselect,
+    vctrs
+Suggests:
+    chromote,
+    jsonlite,
+    knitr,
+    magrittr,
+    rmarkdown,
+    testthat (>= 3.0.0),
+    tibble,
+    tidyr,
+    V8
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.0.0

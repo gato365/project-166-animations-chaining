@@ -1,0 +1,185 @@
+---
+title: "How it works"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How it works}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+`animate()` does four things in order:
+
+1. **Capture**: take the pipeline apart and run it one step at a time,
+   keeping every intermediate data frame.
+2. **Diff**: compare the data before and after each step and write down what
+   happened to the rows, the columns and the grouping.
+3. **Payload**: choose what to draw and send it to the browser as JSON.
+4. **Play**: JavaScript turns each step's description into frames and draws
+   them.
+
+Each stage only talks to the next one through plain data, and you can look at
+that data at every stage.
+
+## 1. Capturing the intermediate steps
+
+A data frame does not remember how it was made, so `animate()` cannot learn a
+pipeline's history from the value it is given. It learns it from the *code*.
+
+The native pipe is syntax, not a function. R rewrites this
+
+```r
+df |> select(mpg, hp) |> filter(hp > 100) |> animate()
+```
+
+into this before anything runs:
+
+```r
+animate(filter(select(df, mpg, hp), hp > 100))
+```
+
+R evaluates function arguments lazily, so `animate()` receives that whole
+nested call unevaluated. It peels the calls off from the outside in, which
+gives the source (`df`) and an ordered list of steps. Then it evaluates the
+source once and each step once, feeding each result to the next step. The
+intermediate results are the same objects plain dplyr would have produced,
+because they are produced by the same calls.
+
+```{r}
+cap <- capture_pipeline(mtcars |> select(mpg, hp) |> filter(hp > 100))
+cap
+cap$steps[[2]]$call
+```
+
+A call counts as a step when its function takes the data as its first
+argument (a first argument named `.data`, `data`, `x`, and a few others).
+That is true of every dplyr verb and of most data-frame functions, so nothing
+has to be registered for a verb to be captured.
+
+With the magrittr pipe, `animate()` is called as `animate(.)`. In that case
+it finds the `%>%` call on the call stack and takes the left-hand side from
+there. The rest is the same.
+
+The consequence of capturing from code is that `animate()` sees only the
+pipeline written in the same expression:
+
+```{r}
+small <- mtcars |> filter(mpg > 25)       # already evaluated: not visible
+anim <- small |> select(mpg, hp) |> animate()
+pipeline_summary(anim)
+```
+
+## 2. Describing what a step did
+
+The diff engine does not know what `filter()` or `mutate()` mean. It answers
+three questions from the two data frames:
+
+* **Rows**: where did each output row come from?
+* **Columns**: which were dropped, added, changed, renamed or moved?
+* **Groups**: did the grouping change?
+
+To answer the first question it replays the step on a copy of the input that
+has one extra column holding the row number. If that column comes out the
+other side, and the rest of the result is identical to the real output, the
+row numbers say exactly where every output row came from, including for
+duplicated rows and for verbs the package has never heard of.
+
+```{r}
+d <- cap$steps[[2]]$diff
+d$provenance
+head(d$origin)        # output row i came from this input row
+head(d$dropped_rows)
+```
+
+When the extra column does not survive (for example `summarise()`), the
+engine falls back to other evidence: rows are unchanged if every shared
+column is unchanged; output rows are matched to groups of input rows by their
+key columns; or rows are matched by their values. `pipeline_summary()`
+reports which was used in its `tracking` column: `exact`, `inferred`,
+`collapse` or `unknown`.
+
+## 3. From R to JavaScript
+
+The widget is an [htmlwidget](https://www.htmlwidgets.org). R builds one
+nested list, `anim$x`; htmlwidgets serialises it to JSON and places it in the
+page inside a `<script type="application/json">` tag, next to the package's
+JavaScript and CSS. When the page loads, htmlwidgets calls the package's
+`renderValue()` with the parsed JSON. After that R is no longer involved: the
+animation runs in the browser with no R session behind it, which is why it
+keeps working in a rendered HTML file.
+
+Communication is one-way and happens once. Everything the player shows,
+including the intermediate data sets in the Data tab, is in the payload.
+
+```{r}
+anim <- mtcars |> select(mpg, hp) |> filter(hp > 100) |> animate()
+step <- anim$x$steps[[3]]      # [[1]] is the starting data
+step$code
+unlist(step$dims)
+str(step$changes[c("n_rows_dropped", "used")])
+step$labels$mark
+str(step$before$rows[[1]])
+```
+
+All values are formatted in R and sent as strings, so the browser never
+formats a number and what you see matches what R would print.
+
+Large data is not sent row by row for the animation. For each step R picks at
+most `max_rows` rows and `max_cols` columns, always including removed rows,
+kept rows, and the columns the step reads. The true dimensions travel with
+the step, and `inspect_rows` rows of every intermediate data set are included
+for the Data tab.
+
+## 4. The animation engine
+
+The JavaScript has two parts.
+
+`core.js` has no access to the page. `buildFrames(step)` turns one step into
+a list of frames, each a complete picture of the table at one moment: which
+columns and rows are present, the text in every cell, and a state for each
+(`drop`, `gone`, `new`, `changed`, ...). The phases come straight from the
+description, and a phase appears only if the step did that thing:
+
+| phase | shown when |
+|---|---|
+| before | always |
+| focus | the step reads columns |
+| mark, remove | rows or columns are removed |
+| reorder | surviving rows change order |
+| columns | columns are added, changed, renamed or moved |
+| group | the grouping changes |
+| gather, collapse | groups of rows become single rows |
+| after | always |
+
+So `filter()` gets before, focus, mark, remove, after; `arrange()` gets
+before, focus, reorder, after; and a verb that removes rows *and* reorders
+them, such as `slice_max()`, gets both without anyone having written a
+`slice_max()` animation.
+
+`player.js` draws frames. Rows have stable keys across the frames of a step,
+so a row that moves is the same element sliding to a new position, and a row
+that is removed fades and closes up. The player also owns the controls.
+
+## 5. Showing the animation below the code
+
+Because the result is an htmlwidget, displaying it is handled by the tools
+that already display htmlwidgets:
+
+* **Quarto and R Markdown, rendered to HTML.** knitr calls the widget's
+  `knit_print()` method and writes it into the document directly after the
+  chunk's code.
+* **RStudio, in an `.Rmd` or `.qmd` with chunk output inline.** RStudio
+  captures htmlwidgets printed in a chunk and shows them below it.
+* **At the console in RStudio or Positron.** There is no chunk to sit below,
+  so the widget opens in the Viewer pane.
+
+What has and has not been verified is listed in `docs/limitations.md` in the
+repository.

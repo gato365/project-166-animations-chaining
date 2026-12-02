@@ -1,0 +1,116 @@
+---
+title: "Supporting more verbs"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Supporting more verbs}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+## Most verbs need nothing
+
+A function is captured as a step if it takes the data as its first argument,
+and it is animated from the difference between its input and its output. None
+of the verbs below has any code written for it:
+
+```{r}
+mtcars |>
+  rename(miles_per_gallon = mpg) |>
+  relocate(hp) |>
+  slice_max(hp, n = 8) |>
+  distinct(cyl, .keep_all = TRUE) |>
+  animate()
+```
+
+Check how well a verb is followed with `pipeline_summary()`:
+
+```{r}
+mtcars |>
+  slice_max(hp, n = 8) |>
+  count(cyl) |>
+  animate() |>
+  pipeline_summary()
+```
+
+`exact` and `collapse` mean every row is accounted for. `inferred` means rows
+were matched by their values. `unknown` means the step is shown as before and
+after only.
+
+## Registering a verb
+
+There are two reasons to register one.
+
+### Better captions
+
+`describe` receives a context and returns captions for the phases it wants to
+override.
+
+```{r}
+top_by <- function(.data, col, n = 3) {
+  slice_max(.data, {{ col }}, n = n, with_ties = FALSE)
+}
+
+register_verb("top_by", describe = function(ctx) {
+  list(
+    focus = paste0("Rank the rows by ", deparse(ctx$args[[1]])),
+    mark  = paste0("Only the top ", nrow(ctx$after), " stay")
+  )
+})
+
+mtcars |>
+  select(mpg, hp) |>
+  top_by(hp, n = 4) |>
+  animate()
+```
+
+`ctx` contains `verb`, `code`, `call`, `args` (the unevaluated arguments
+without the data), `before`, `after` and `diff`. The phase names are
+`before`, `focus`, `mark`, `remove`, `reorder`, `columns`, `group`, `gather`,
+`collapse` and `after`; return a `note` to add a highlighted remark.
+
+`explain` adds a reason beside each removed row. It receives the context and
+the input row numbers being drawn as removed.
+
+```{r}
+register_verb("top_by",
+  describe = function(ctx) list(mark = "Only the top rows stay"),
+  explain  = function(ctx, rows) paste("hp =", ctx$before$hp[rows], "is too low")
+)
+
+mtcars |>
+  select(mpg, hp) |>
+  top_by(hp, n = 4) |>
+  animate()
+```
+
+### A hint for row tracking
+
+Two hints exist for verbs whose effect cannot be recovered from the data:
+
+* `rows = "preserved"`: the output has the same rows in the same order.
+  Needed when a verb keeps the rows but none of the original columns.
+* `rows = "collapse"`: groups of input rows become output rows. Needed for
+  summarising verbs.
+
+```{r}
+registered_verbs()
+```
+
+## When the engine itself must change
+
+A verb needs new engine work only if its effect is not some combination of
+removing rows, reordering rows, adding rows, changing columns, changing
+groups, and collapsing groups. Reshaping (`pivot_longer()`,
+`pivot_wider()`) is the main example: one cell moves to a different row *and*
+column. Supporting it means adding a new kind of description in `R/diff.R`
+and a matching frame builder in `core.js`. The capture, payload, player and
+tests do not change.

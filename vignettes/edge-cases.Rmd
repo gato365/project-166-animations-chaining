@@ -1,0 +1,143 @@
+---
+title: "Edge cases"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Edge cases}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+An animation is most useful when a pipeline does something you did not
+expect. These are the cases worth knowing.
+
+## Missing values
+
+`filter()` drops a row when the condition is `NA`, not only when it is
+`FALSE`. The tag beside each removed row says which it was.
+
+```{r}
+scores <- data.frame(
+  id    = 1:8,
+  score = c(5, NA, 3, 8, NA, 1, 9, 4),
+  team  = c("a", "b", NA, "a", "b", NA, "a", "b")
+)
+
+scores |>
+  filter(score > 3) |>
+  animate()
+```
+
+`NA` is a group of its own, and a mean over a group containing `NA` is `NA`
+unless you ask otherwise:
+
+```{r}
+scores |>
+  group_by(team) |>
+  summarise(n = n(), mean = mean(score), mean_rm = mean(score, na.rm = TRUE)) |>
+  animate()
+```
+
+## Duplicate rows
+
+Identical rows are still tracked one by one. `distinct()` keeps the first of
+each set.
+
+```{r}
+dups <- data.frame(k = c("a", "a", "b", "b", "b", "c", "a"),
+                   v = c(1, 1, 2, 2, 3, 4, 1))
+
+dups |>
+  distinct() |>
+  arrange(desc(v)) |>
+  animate()
+```
+
+## A filter that removes everything
+
+The remaining steps still run, on zero rows.
+
+```{r}
+mtcars |>
+  select(mpg, hp) |>
+  filter(mpg > 100) |>
+  mutate(ratio = hp / mpg) |>
+  animate()
+```
+
+## A step that changes nothing
+
+```{r}
+mtcars |>
+  select(mpg, hp) |>
+  filter(mpg > 0) |>
+  animate()
+```
+
+## One row
+
+```{r}
+mtcars[1, ] |>
+  select(mpg, cyl, hp) |>
+  arrange(desc(mpg)) |>
+  group_by(cyl) |>
+  summarise(mpg = mean(mpg)) |>
+  animate()
+```
+
+## A step that fails
+
+By default the error is raised, as it would be without `animate()`, with the
+failing step named:
+
+```{r, error = TRUE}
+mtcars |>
+  filter(mpg > 20) |>
+  select(horsepower) |>
+  animate()
+```
+
+With `on_error = "show"` you get the steps that worked and the error in
+place:
+
+```{r}
+mtcars |>
+  filter(mpg > 20) |>
+  select(horsepower) |>
+  arrange(mpg) |>
+  animate(on_error = "show")
+```
+
+## Large data
+
+Only a sample of rows and columns is drawn. The sample always includes rows
+that are removed and rows that are kept, and the columns the step reads. The
+dimensions in the status line and everything in the **Data** tab refer to the
+whole data set.
+
+```{r}
+storms |>
+  filter(category >= 4) |>
+  select(name, year, wind, pressure) |>
+  arrange(desc(wind)) |>
+  animate(max_rows = 8)
+```
+
+## Verbs whose rows cannot be followed
+
+For a reshaping verb there is no row-to-row correspondence to animate. The
+step shows the data before and after and says so.
+
+```{r, eval = requireNamespace("tidyr", quietly = TRUE)}
+data.frame(id = c(1, 1, 2, 2), key = c("a", "b", "a", "b"), value = 1:4) |>
+  tidyr::pivot_wider(names_from = key, values_from = value) |>
+  animate()
+```

@@ -1,0 +1,91 @@
+---
+title: "Grouped transformations"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Grouped transformations}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+`group_by()` and `summarise()` are two steps that tell one story.
+`group_by()` changes no values; it only records which rows belong together.
+`summarise()` then turns each group into one row.
+
+## group_by() then summarise()
+
+In the `group_by()` step, rows get a stripe in their group's colour. In the
+`summarise()` step, rows of the same colour gather and collapse. The tag on
+each result row says how many rows went into it, counted over the whole data
+set and not only the rows drawn.
+
+```{r}
+mtcars |>
+  select(cyl, mpg, hp) |>
+  group_by(cyl) |>
+  summarise(n = n(), mean_mpg = mean(mpg), max_hp = max(hp)) |>
+  animate()
+```
+
+## Several grouping variables
+
+```{r}
+mtcars |>
+  group_by(cyl, am) |>
+  summarise(n = n(), mean_mpg = mean(mpg)) |>
+  animate()
+```
+
+`summarise()` removes the last grouping variable, so the result above is
+still grouped by `cyl`. The status line shows this. A second `summarise()`
+collapses those groups in turn:
+
+```{r}
+mtcars |>
+  group_by(cyl, am) |>
+  summarise(n = n(), .groups = "drop_last") |>
+  summarise(cars = sum(n), combos = n()) |>
+  animate()
+```
+
+## Other verbs on grouped data
+
+Grouped `filter()`, `mutate()` and `arrange()` work group by group. The
+stripes stay on the rows so you can see which group each belongs to.
+
+```{r}
+mtcars |>
+  select(cyl, mpg, hp) |>
+  group_by(cyl) |>
+  filter(mpg == max(mpg)) |>
+  mutate(share = hp / sum(hp)) |>
+  ungroup() |>
+  animate()
+```
+
+## Per-operation grouping with `.by`
+
+```{r}
+mtcars |>
+  summarise(mean_mpg = mean(mpg), .by = c(cyl, am)) |>
+  animate()
+```
+
+## count()
+
+`count()` is not one of the six core verbs, but it is a collapse like
+`summarise()`, so it is drawn the same way.
+
+```{r}
+starwars |>
+  count(eye_color, sort = TRUE) |>
+  animate(max_rows = 8)
+```

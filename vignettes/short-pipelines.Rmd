@@ -1,0 +1,83 @@
+---
+title: "Short pipelines"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Short pipelines}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+```
+
+```{r setup}
+library(dplyr)
+library(animatedplyr2)
+```
+
+Write the pipeline as you normally would and add `animate()` as the last
+step. Each verb becomes one step of the animation. The code panel highlights
+the line being shown, and the status line gives the step number and the
+dimensions before and after.
+
+## The motivating example
+
+```{r}
+df <- mtcars
+
+df |>
+  select(mpg, hp, wt) |>
+  mutate(kpl = 0.425 * mpg) |>
+  filter(hp > 100) |>
+  filter(wt < 3) |>
+  animate()
+```
+
+## The same verb more than once
+
+```{r}
+mtcars |>
+  mutate(kpl = 0.425 * mpg) |>
+  mutate(kpl = round(kpl, 1)) |>
+  mutate(thirsty = kpl < 7) |>
+  select(mpg, kpl, thirsty) |>
+  animate()
+```
+
+## The magrittr pipe
+
+```{r}
+library(magrittr)
+
+mtcars %>%
+  filter(cyl == 4) %>%
+  arrange(desc(mpg)) %>%
+  select(mpg, hp) %>%
+  animate()
+```
+
+## Getting the data back
+
+`animate()` returns the animation. The data frames it passed through are
+available from it.
+
+```{r}
+anim <- mtcars |>
+  filter(mpg > 25) |>
+  select(mpg, hp) |>
+  animate()
+
+pipeline_result(anim)
+pipeline_summary(anim)
+names(pipeline_steps(anim))
+```
+
+## Options
+
+```{r}
+mtcars |>
+  filter(mpg > 20) |>
+  arrange(desc(mpg)) |>
+  animate(max_rows = 6, speed = 2)
+```
