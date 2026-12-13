@@ -88,3 +88,43 @@ test_that("the player draws the right data and its controls work", {
   expect_identical(js("document.querySelectorAll('.ap2-datatable tbody tr').length"),
                    nrow(outs[[3]]))
 })
+
+test_that("a join draws its other table beside the data, then the result alone", {
+  skip_on_cran()
+  skip_if_not(chrome_available(), "Chrome not available")
+  skip_if_not_installed("jsonlite")
+
+  look <- data.frame(grade = c("A", "B", "D"), label = c("top", "mid", NA))
+  anim <- toy_df() |> inner_join(look, by = "grade") |> animate()
+  file <- tempfile(fileext = ".html")
+  htmlwidgets::saveWidget(anim, file, selfcontained = TRUE)
+  on.exit(unlink(file), add = TRUE)
+  b <- chromote::ChromoteSession$new(width = 1000, height = 800)
+  on.exit(b$close(), add = TRUE)
+  b$Page$navigate(paste0("file://", normalizePath(file)))
+  js <- function(code) {
+    res <- b$Runtime$evaluate(code, returnByValue = TRUE)
+    expect_null(res$exceptionDetails, label = code)
+    res$result$value
+  }
+  api <- "document.querySelector('.animatedplyr2').animatedplyr2"
+  for (i in 1:50) {
+    if (isTRUE(js(paste0("!!(", api, ")")))) break
+    Sys.sleep(0.1)
+  }
+  snap <- function() jsonlite::fromJSON(js(paste0("JSON.stringify(", api, ".snapshot())")),
+                                        simplifyVector = FALSE)
+  expect_length(snap()$others, 0)          # the starting data: one table
+  js(sprintf("%s.go(1, 2)", api))          # the "mark" frame
+  o <- snap()$others
+  expect_length(o, 1)
+  expect_identical(o[[1]]$code, "look")
+  expect_identical(unlist(o[[1]]$cols), c("grade", "label"))
+  expect_identical(o[[1]]$rows, list(list("A", "top"), list("B", "mid"), list("D", NULL)))
+  expect_identical(unlist(o[[1]]$states), c("keep", "keep", "unused"))
+  js(sprintf("%s.go(1, -1)", api))         # the result
+  s <- snap()
+  expect_length(s$others, 0)
+  expect_identical(unlist(s$cols), c("id", "score", "grade", "label"))
+  expect_length(s$rows, 5)
+})

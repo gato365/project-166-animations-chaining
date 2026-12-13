@@ -105,8 +105,10 @@ of (code, input, output).
   is one of `.data`, `data`, `x`, `.x`, `.tbl`, `tbl`, `df`, `_data`. The
   function is looked up in the caller's environment, so namespaced calls
   (`dplyr::filter()`) and user-defined verbs work. Functions that do not
-  take the data first (`bind_rows(...)`, `tibble(...)`, `read.csv(file)`)
-  end the unwinding and become part of the source.
+  take the data first (`tibble(...)`, `read.csv(file)`) end the unwinding
+  and become part of the source. Verbs registered with `other = "..."`
+  (`bind_rows()`, `bind_cols()`) take every table in `...`; their first
+  unnamed argument is the data.
 * **Where the source starts.** At the first point in the chain that yields a
   data frame. Anything before it is folded into the source expression.
 * **Evaluation.** In a child of the caller's environment, so variables used
@@ -149,8 +151,24 @@ Row provenance is the hard part, and is worked out by a cascade:
 5. **Unknown.** Show before and after, with a note.
 
 What per-verb knowledge remains is in `R/registry.R` and is small: a one-word
-row hint for verbs where the data alone is ambiguous, and optional wording.
-Sixteen verbs are registered; the hint matters for about six of them.
+row hint for verbs where the data alone is ambiguous, the names of any
+arguments that hold further tables, and optional wording. Twenty-six verbs
+are registered; the row hint matters for about six of them.
+
+**Steps that read a second table** (the joins, `bind_rows()`, `bind_cols()`)
+use the same cascade with one addition. The registry names the arguments
+that hold the other tables (`other = "y"`, or `"..."`). Those are evaluated
+once, and the shadow replay gives each of them an id column too, numbered
+consecutively across tables. Every output row then has two origins: a row of
+the pipeline's data, a row of another table, both (a match), or only one (an
+unmatched row kept by a left, right or full join, or a row appended by
+`bind_rows()`). Filtering joins do not carry the other table into their
+output, so for those the step is replayed once more as an inner join to
+learn which of its rows matched. The payload sends each other table with a
+state per row (`match`, `new`, `unused`), and `core.js` attaches it to every
+frame of the step except the last, which shows the result alone. Only the
+matching columns (`by`) and the captions are join-specific, and both live in
+the registry.
 
 The boundary: verbs that move cells to different rows *and* columns
 (`pivot_longer()`, `pivot_wider()`) are not expressible in this vocabulary

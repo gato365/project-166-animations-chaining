@@ -16,7 +16,7 @@ mtcars |>
   select(mpg, hp, wt) |>
   mutate(kpl = 0.425 * mpg) |>
   filter(hp > 100) |>
-  filter(wt < 3) |>
+  filter(wt < 2.5) |>
   animate()
 ```
 
@@ -25,5 +25,113 @@ mtcars |>
   select(cyl, mpg, hp) |>
   group_by(cyl) |>
   summarise(n = n(), mean_mpg = mean(mpg)) |>
+  animate()
+```
+
+## Joins
+
+Two small tables: one row per student, and a lookup of what each grade means.
+Grade `C` has no entry in the lookup, and grade `D` has no student.
+
+```{r}
+students <- data.frame(
+  name  = c("Ana", "Ben", "Cam", "Dee", "Eli", "Fay"),
+  score = c(91, 78, 85, 62, 74, 95),
+  grade = c("A", "B", "A", "C", "B", "A")
+)
+grades <- data.frame(
+  grade   = c("A", "B", "D"),
+  meaning = c("excellent", "good", "below standard")
+)
+```
+
+`left_join()` keeps every student; the one with no match gets `NA`.
+
+```{r}
+students |>
+  left_join(grades, by = "grade") |>
+  animate()
+```
+
+`inner_join()` keeps only the students that have a match.
+
+```{r}
+students |>
+  inner_join(grades, by = "grade") |>
+  animate()
+```
+
+`right_join()` keeps every row of `grades`, so `D` arrives as a new row.
+
+```{r}
+students |>
+  right_join(grades, by = "grade") |>
+  animate()
+```
+
+`full_join()` keeps everything from both tables.
+
+```{r}
+students |>
+  full_join(grades, by = "grade") |>
+  animate()
+```
+
+`semi_join()` and `anti_join()` filter the students and add no columns.
+
+```{r}
+students |>
+  semi_join(grades, by = "grade") |>
+  animate()
+```
+
+```{r}
+students |>
+  anti_join(grades, by = "grade") |>
+  animate()
+```
+
+`cross_join()` pairs every row with every row.
+
+```{r}
+students |>
+  slice_head(n = 3) |>
+  cross_join(grades) |>
+  animate()
+```
+
+`nest_join()` keeps every student and tucks the matches into a list column.
+
+```{r}
+students |>
+  nest_join(grades, by = "grade") |>
+  animate()
+```
+
+## Binding rows
+
+`bind_rows()` stacks tables, matching columns by name.
+
+```{r}
+late <- data.frame(
+  name  = c("Gus", "Hal"),
+  score = c(88, 70),
+  grade = c("B", "C"),
+  late  = TRUE
+)
+
+students |>
+  bind_rows(late) |>
+  animate()
+```
+
+Joins and `bind_rows()` in a longer pipeline:
+
+```{r}
+students |>
+  bind_rows(late) |>
+  filter(score >= 70) |>
+  left_join(grades, by = "grade") |>
+  arrange(desc(score)) |>
   animate()
 ```

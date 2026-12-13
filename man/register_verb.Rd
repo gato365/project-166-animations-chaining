@@ -9,7 +9,8 @@ register_verb(
   verb,
   rows = c("auto", "preserved", "collapse"),
   describe = NULL,
-  explain = NULL
+  explain = NULL,
+  other = NULL
 )
 
 registered_verbs()
@@ -31,6 +32,13 @@ captions that override the generic ones. Names are animation phases:
 \item{explain}{Optional \verb{function(ctx, rows)} returning a character vector
 the same length as \code{rows}: a reason shown beside each of those input
 rows when it is removed (\code{NA} for none).}
+
+\item{other}{Optional names of the arguments that hold further input
+tables, e.g. \code{"y"} for a join. Use \code{"..."} for a verb such as
+\code{bind_rows()} that takes all its tables in \code{...}; such a verb becomes a
+pipeline step with the first unnamed argument as its data. The other
+tables are drawn beside the data, and rows that come from them are
+traced to their source.}
 }
 \value{
 The previous registration for \code{verb}, invisibly.

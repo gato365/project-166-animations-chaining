@@ -101,6 +101,38 @@ Two hints exist for verbs whose effect cannot be recovered from the data:
 * `rows = "collapse"`: groups of input rows become output rows. Needed for
   summarising verbs.
 
+### A second table
+
+Joins, `bind_rows()` and `bind_cols()` are registered with `other`, the names
+of the arguments that hold further tables. Those tables are drawn beside the
+data, and rows that come from them are traced to their source.
+
+```{r}
+band <- data.frame(cyl = c(4, 6), size = c("small", "medium"))
+
+mtcars |>
+  select(mpg, cyl) |>
+  slice_head(n = 6) |>
+  left_join(band, by = "cyl") |>
+  animate()
+```
+
+Do the same for your own two-table verb:
+
+```{r}
+add_size <- function(.data, sizes) left_join(.data, sizes, by = "cyl")
+register_verb("add_size", other = "sizes")
+
+mtcars |>
+  select(mpg, cyl) |>
+  slice_head(n = 6) |>
+  add_size(band) |>
+  animate()
+```
+
+Use `other = "..."` for a verb that, like `bind_rows()`, takes all its tables
+in `...`.
+
 ```{r}
 registered_verbs()
 ```

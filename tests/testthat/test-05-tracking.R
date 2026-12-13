@@ -92,9 +92,9 @@ test_that("joins and row-adding verbs: copies and new rows are tracked", {
 
 test_that("a function that does not take the data first is part of the source", {
   d <- toy_df()
-  anim <- d |> bind_rows(d) |> filter(id == 1) |> animate()
+  anim <- d |> rbind(d) |> filter(id == 1) |> animate()
   expect_length(steps_of(anim), 1)
-  expect_identical(anim$pipeline$source$code, "bind_rows(d, d)")
+  expect_identical(anim$pipeline$source$code, "rbind(d, d)")
 })
 
 test_that("a reshaping verb falls back to before/after and says so", {

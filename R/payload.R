@@ -148,6 +148,29 @@
 
 .dims_payload <- function(df) as.list(dim(df))
 
+# The other tables a step reads (a join's `y`, what bind_rows() appends).
+# Rows that feed the output rows being drawn come first, so the two pictures
+# agree with each other.
+.others_payload <- function(d, a_rows, max_rows, max_cols) {
+  lapply(d$others, function(o) {
+    n <- nrow(o$data)
+    linked <- d$other_origin[a_rows] - o$offset
+    linked <- unique(linked[!is.na(linked) & linked >= 1L & linked <= n])
+    rows <- sort(utils::head(unique(c(linked, seq_len(n))), max_rows))
+    cols <- .pick_cols(names(o$data), o$keys$other, max_cols)
+    state <- if (is.null(o$matched)) {
+      NULL
+    } else {
+      ifelse(o$matched, "match", ifelse(o$used, "new", "unused"))
+    }
+    tab <- .table_payload(
+      o$data, rows, cols,
+      if (!is.null(state)) function(i) list(state = state[rows[i]]))
+    list(code = o$code, dims = .dims_payload(o$data),
+         keys = as.list(intersect(o$keys$other, cols)), table = tab)
+  })
+}
+
 .step_payload <- function(step, env, max_rows, max_cols, prefer = integer(0)) {
   before <- step$input
   base <- list(index = step$index, verb = step$verb, code = step$code)
@@ -205,6 +228,10 @@
   )
   a_tab <- .table_payload(after, disp$a_rows, disp$a_cols, extra)
 
+  others <- if (length(d$others)) {
+    .others_payload(d, disp$a_rows, max_rows, max_cols)
+  }
+
   shown <- function(x) as.list(x)
   payload <- c(base, list(
     kind = d$kind,
@@ -214,6 +241,7 @@
                   after = as.list(d$groups$after$vars)),
     before = b_tab,
     after = a_tab,
+    others = others,
     changes = list(
       used = shown(intersect(d$used, disp$b_cols)),
       dropped_cols = shown(intersect(d$cols$dropped, disp$b_cols)),

@@ -46,8 +46,13 @@ remotes::install_github("gato365/project-166-animations-chaining")
 * `select()`, `filter()`, `mutate()`, `arrange()` with `desc()`,
   `group_by()`, `summarise()`, and also verbs that were never specifically
   programmed, such as `rename()`, `relocate()`, `distinct()`, `count()`,
-  `slice_max()`, `head()` and `left_join()`. Steps are animated from the
-  difference between their input and output, not from a per-verb script.
+  `slice_max()` and `head()`. Steps are animated from the difference between
+  their input and output, not from a per-verb script.
+* Steps that bring in a second table: every dplyr join (`inner_join()`,
+  `left_join()`, `right_join()`, `full_join()`, `semi_join()`, `anti_join()`,
+  `cross_join()`, `nest_join()`), `bind_rows()` and `bind_cols()`. The other
+  table is drawn beside the data, with the matching columns highlighted and
+  each of its rows marked as matched, added or unused.
 * Missing values, duplicate rows, empty and one-row data, steps that change
   nothing, and steps that fail (`animate(on_error = "show")`).
 

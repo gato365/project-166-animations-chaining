@@ -9,6 +9,10 @@
 #   columns which were dropped / added / changed / renamed / moved
 #   groups  whether the grouping changed
 #
+# A step may also read further tables (the `y` of a join, the other arguments
+# of bind_rows()). Which arguments those are comes from the registry; what
+# happened to their rows is again worked out from the data.
+#
 # The player builds its animation from that description, so any verb whose
 # effect can be expressed this way is animated without verb-specific code.
 # =============================================================================
@@ -40,6 +44,138 @@
   }, error = function(e) FALSE)
   if (!same) return(NULL)
   as.integer(ids)
+}
+
+# ---- further input tables --------------------------------------------------
+
+.OID <- ".animate_other_id"
+
+# Find and evaluate the other tables a step reads. Returns NULL when there
+# are none, otherwise list(call, tables, swapped): `call` is the step's call
+# with each table replaced by a placeholder, so the step can be replayed
+# without evaluating the user's expressions again.
+.other_tables <- function(step, env) {
+  spec <- .verb_spec(step$verb)
+  if (is.null(spec$other)) return(NULL)
+  fn <- tryCatch(eval(step$call[[1]], env), error = function(e) NULL)
+  if (!is.function(fn) || is.primitive(fn)) return(NULL)
+  call <- tryCatch(rlang::call_match(step$call, fn), error = function(e) NULL)
+  if (is.null(call)) return(NULL)
+  args <- as.list(call)[-1]
+  nms <- rlang::names2(args)
+  fmls <- names(formals(fn))
+  is_prev <- vapply(args, function(a) {
+    identical(a, .PREV) || (isTRUE(step$dot) && identical(a, quote(.)))
+  }, logical(1))
+  if (sum(is_prev) != 1L) return(NULL)
+  in_dots <- !nms %in% setdiff(fmls, "...")
+  wanted <- nms %in% c(setdiff(spec$other, "..."), fmls[1]) |
+    (in_dots & "..." %in% spec$other)
+  e <- new.env(parent = env)
+  tables <- list()
+  for (i in which(wanted & !is_prev)) {
+    val <- tryCatch(eval(args[[i]], e), error = function(e) NULL)
+    if (!is.data.frame(val)) next
+    k <- length(tables) + 1L
+    sym <- paste0(".animate_other_", k)
+    tables[[k]] <- list(arg = nms[i], code = .deparse1(args[[i]]),
+                        data = val, sym = sym)
+    call[[i + 1L]] <- as.name(sym)
+  }
+  if (!length(tables)) return(NULL)
+  list(call = call, tables = tables,
+       swapped = !identical(nms[is_prev], fmls[1]) && !in_dots[is_prev])
+}
+
+.valid_ids <- function(ids, n) {
+  is.numeric(ids) &&
+    all(is.na(ids) | (ids >= 1 & ids <= n & ids == round(ids)))
+}
+
+# Strategy 1 for steps with other tables -- replay with a row-id column in
+# the data and another in every other table (numbered consecutively across
+# them). Returns list(origin, other): for each output row, the input row and
+# the other-table row it came from. `other` is NULL when those ids do not
+# reach the output (a filtering join); `matched` then says which rows found
+# a partner, if the verb can tell.
+.shadow_others <- function(before, after, step, others, env,
+                           seed_before = .get_seed()) {
+  if (any(c(.RID, .OID) %in% names(before))) return(NULL)
+  shadow <- before
+  shadow[[.RID]] <- seq_len(nrow(before))
+  bind <- list()
+  offset <- 0L
+  for (tb in others$tables) {
+    if (any(c(.RID, .OID) %in% names(tb$data))) return(NULL)
+    tb$data[[.OID]] <- offset + seq_len(nrow(tb$data))
+    offset <- offset + nrow(tb$data)
+    bind[[tb$sym]] <- tb$data
+  }
+  # Second attempt with the step exactly as written and no ids in the other
+  # tables, for verbs that use the argument's name or tuck the other table's
+  # rows inside the output (nest_join does both).
+  attempts <- list(
+    function() .eval_step(list(call = others$call, dot = step$dot), shadow,
+                          env, bind),
+    function() {
+      .set_seed(seed_before)
+      .eval_step(step, shadow, env)
+    }
+  )
+  for (attempt in attempts) {
+    res <- tryCatch(suppressWarnings(suppressMessages(attempt())),
+                    error = function(e) NULL)
+    if (!is.data.frame(res) || !.RID %in% names(res)) return(NULL)
+    ids <- res[[.RID]]
+    oids <- res[[.OID]]
+    if (!.valid_ids(ids, nrow(before))) return(NULL)
+    if (!is.null(oids) && !.valid_ids(oids, offset)) return(NULL)
+    same <- tryCatch({
+      res[[.RID]] <- NULL
+      res[[.OID]] <- NULL
+      .same_data(res, after)
+    }, error = function(e) FALSE)
+    if (same) break
+  }
+  if (!same) return(NULL)
+  out <- list(origin = as.integer(ids),
+              other = if (is.null(oids)) NULL else as.integer(oids))
+  matches <- .verb_spec(step$verb)$matches
+  if (is.null(oids) && is.function(matches)) {
+    out$matched <- tryCatch(
+      matches(others$call, shadow, bind, env, step$dot)$other,
+      error = function(e) NULL)
+  }
+  out
+}
+
+# Describe the other tables: what each one is, the columns rows were matched
+# on, and for every row whether it found a partner in the data (`matched`)
+# and whether it reached the output (`used`).
+.describe_others <- function(others, track, before, step, env) {
+  keys_fn <- .verb_spec(step$verb)$keys
+  offset <- 0L
+  lapply(others$tables, function(tb) {
+    n <- nrow(tb$data)
+    ids <- offset + seq_len(n)
+    offset <<- offset + n
+    out <- list(arg = tb$arg, code = tb$code, data = tb$data,
+                offset = ids[1] - 1L, keys = NULL, matched = NULL, used = NULL)
+    if (!n) out$offset <- offset
+    if (is.function(keys_fn)) {
+      out$keys <- tryCatch(
+        keys_fn(others$call, before, tb$data, env, others$swapped),
+        error = function(e) NULL)
+    }
+    if (!is.null(track$other)) {
+      out$used <- ids %in% track$other
+      out$matched <- ids %in% track$other[!is.na(track$origin)]
+    } else if (!is.null(track$matched)) {
+      out$used <- rep(FALSE, n)
+      out$matched <- ids %in% track$matched
+    }
+    out
+  })
 }
 
 # Strategy 2 -- same number of rows and every column the two frames share is
@@ -238,12 +374,26 @@
                     gb$rowwise != ga$rowwise)
   )
 
+  # Other tables are evaluated from the same random-number state the step
+  # started in, and the replay carries on from there, as the real run did.
+  others <- NULL
+  track <- NULL
+  if (!is.null(spec$other)) {
+    .set_seed(seed_before)
+    others <- .other_tables(step, env)
+    if (!is.null(others)) {
+      track <- .shadow_others(before, after, step, others, env, seed_before)
+    }
+    .set_seed(seed_after)
+  }
+
   origin <- NULL
   members <- NULL
   if (spec$rows == "collapse") {
     members <- .collapse_members(before, after, step, hinted = TRUE)
   } else {
-    origin <- .shadow_origin(before, after, step, env, seed_before, seed_after)
+    origin <- track$origin %||%
+      .shadow_origin(before, after, step, env, seed_before, seed_after)
     if (!is.null(origin)) {
       d$provenance <- "exact"
     } else {
@@ -287,6 +437,12 @@
       renamed = data.frame(from = character(0), to = character(0)),
       changed = list(), reordered = FALSE
     )
+  }
+  if (!is.null(others)) {
+    d$others <- .describe_others(others, track, before, step, env)
+    d$other_origin <- track$other
+    keys <- d$others[[1]]$keys$main
+    if (length(keys)) d$used <- union(keys, d$used)
   }
   d$unchanged <- .same_data(before, after)
   d

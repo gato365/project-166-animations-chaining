@@ -35,7 +35,11 @@
   fn <- tryCatch(eval(expr[[1]], env), error = function(e) NULL)
   if (!is.function(fn) || is.primitive(fn)) return(NULL)
   first <- names(formals(fn))[1]
-  if (is.null(first) || !first %in% .DATA_FORMALS) return(NULL)
+  if (is.null(first)) return(NULL)
+  # bind_rows(...) and friends take every table in `...`: the first unnamed
+  # argument is the data.
+  in_dots <- identical(first, "...") && "..." %in% .verb_spec(verb)$other
+  if (!first %in% .DATA_FORMALS && !in_dots) return(NULL)
 
   args <- as.list(expr)[-1]
   nms <- rlang::names2(args)
@@ -103,8 +107,9 @@
   list(source = expr, steps = steps)
 }
 
-.eval_step <- function(step, value, env) {
+.eval_step <- function(step, value, env, extra = NULL) {
   e <- new.env(parent = env)
+  for (nm in names(extra)) assign(nm, extra[[nm]], envir = e)
   assign(".animate_prev", value, envir = e)
   if (isTRUE(step$dot)) assign(".", value, envir = e)
   eval(step$call, e)

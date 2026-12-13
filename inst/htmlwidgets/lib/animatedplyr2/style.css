@@ -85,6 +85,15 @@
   margin: 6px 0 0; padding: 8px 10px; white-space: pre-wrap; font-size: 12px; font-weight: 400;
   color: #7a1c1c; background: #fdeeee; border: 1px solid #f1c0c0; border-radius: 6px;
 }
+.ap2-tables { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 28px; }
+.ap2-main, .ap2-other { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.ap2-others { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 28px; min-width: 0; max-width: 100%; }
+.ap2-otitle {
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 5px 11px;
+  font-size: 11.5px; color: #57606a; white-space: nowrap;
+}
+.ap2-otitle .ap2-oname { font-weight: 700; color: #1f2328; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ap2-odims { font-variant-numeric: tabular-nums; }
 .ap2-tablewrap { overflow-x: auto; padding-bottom: 2px; }
 .ap2-table { display: inline-flex; flex-direction: column; min-width: min-content; }
 .ap2-row {
@@ -130,6 +139,7 @@
 .ap2-r-drop > .ap2-cell { border-color: var(--ap2-drop); background: #fdeeee; color: #7a1c1c; text-decoration: line-through; }
 .ap2-r-gone { max-height: 0; opacity: 0; margin-bottom: 0; overflow: hidden; pointer-events: none; }
 .ap2-r-new > .ap2-cell.ap2-s-normal { border-color: var(--ap2-new); }
+.ap2-r-unused > .ap2-cell { opacity: .45; }
 .ap2-enter { animation: ap2-pop var(--ap2-ms) ease; }
 @keyframes ap2-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 

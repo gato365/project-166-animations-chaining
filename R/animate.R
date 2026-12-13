@@ -85,7 +85,8 @@ animate <- function(.data, max_rows = 10, max_cols = 6, inspect_rows = 100,
 
   if (is.null(height)) {
     drawn <- max(vapply(x$steps, function(s) {
-      max(length(s$before$rows), length(s$after$rows))
+      max(length(s$before$rows), length(s$after$rows),
+          vapply(s$others, function(o) length(o$table$rows), numeric(1)))
     }, numeric(1)))
     height <- 250 + min(length(x$steps), 10) * 24 + (drawn + 1) * 34
     height <- max(420, min(height, 900))

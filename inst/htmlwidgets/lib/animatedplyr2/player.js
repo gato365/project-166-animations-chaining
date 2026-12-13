@@ -114,9 +114,17 @@
     var tableEl = h("div", "ap2-table");
     var pillEl = h("div", "ap2-pill");
     var notesEl = h("div", "ap2-notes");
+    var tablesEl = h("div", "ap2-tables");
+    var mainEl = h("div", "ap2-main");
+    var mainTitle = h("div", "ap2-otitle");
+    var othersEl = h("div", "ap2-others");
     tableWrap.appendChild(tableEl);
+    mainEl.appendChild(mainTitle);
+    mainEl.appendChild(tableWrap);
+    tablesEl.appendChild(mainEl);
+    tablesEl.appendChild(othersEl);
     stage.appendChild(labelEl);
-    stage.appendChild(tableWrap);
+    stage.appendChild(tablesEl);
     stage.appendChild(pillEl);
     stage.appendChild(notesEl);
     rootEl.appendChild(stage);
@@ -246,6 +254,45 @@
       rowEls = {};
     }
 
+    /* ---- the other tables of a join or bind_rows, beside the main one ---- */
+    function drawOthers(frame) {
+      var others = frame.others || [];
+      othersEl.innerHTML = "";
+      mainTitle.style.display = others.length ? "" : "none";
+      mainTitle.textContent = "";
+      if (!others.length) return;
+      mainTitle.appendChild(h("span", "ap2-oname", "Data in the pipeline"));
+      others.forEach(function (o) {
+        var box = h("div", "ap2-other");
+        var title = h("div", "ap2-otitle");
+        title.appendChild(h("code", "ap2-oname", o.code));
+        title.appendChild(h("span", "ap2-odims", dimsText(o.dims)));
+        title.title = o.code;
+        box.appendChild(title);
+        var t = h("div", "ap2-table");
+        var head = h("div", "ap2-row ap2-headrow");
+        drawCells(head, o.cols, null, true);
+        t.appendChild(head);
+        o.rows.forEach(function (r) {
+          var rowEl = h("div", "ap2-row ap2-r-" + r.state);
+          rowEl.setAttribute("data-key", r.key);
+          drawCells(rowEl, o.cols, r.cells, false);
+          t.appendChild(rowEl);
+        });
+        if (!o.cols.length || !o.rows.length) {
+          t.appendChild(h("div", "ap2-empty", !o.cols.length ? "(no columns)" : "(0 rows)"));
+        }
+        var wrap = h("div", "ap2-tablewrap");
+        wrap.appendChild(t);
+        box.appendChild(wrap);
+        var more = [];
+        if (o.hidden_rows > 0) more.push(o.hidden_rows.toLocaleString("en-US") + " more row" + (o.hidden_rows === 1 ? "" : "s"));
+        if (o.hidden_cols > 0) more.push(o.hidden_cols + " more column" + (o.hidden_cols === 1 ? "" : "s"));
+        if (more.length) box.appendChild(h("div", "ap2-pill", "Not drawn: " + more.join(", ")));
+        othersEl.appendChild(box);
+      });
+    }
+
     /* ---- data view ---- */
     function drawData() {
       dataEl.innerHTML = "";
@@ -358,6 +405,7 @@
         var sameStep = (lastStep === state.step);
         if (!sameStep) resetTable();
         drawFrame(frame, sameStep);
+        drawOthers(frame);
         lastStep = state.step;
 
         labelEl.textContent = frame.label || "";
@@ -469,7 +517,22 @@
           });
           rows.push(cells);
         });
-        return { cols: head, rows: rows, label: labelEl.textContent,
+        var others = [];
+        Array.prototype.forEach.call(othersEl.querySelectorAll(".ap2-other"), function (box) {
+          others.push({
+            code: box.querySelector(".ap2-oname").textContent,
+            cols: Array.prototype.map.call(box.querySelectorAll(".ap2-headrow > .ap2-cell"),
+              function (c) { return c.getAttribute("data-col"); }),
+            rows: Array.prototype.map.call(box.querySelectorAll(".ap2-row:not(.ap2-headrow)"), function (r) {
+              return Array.prototype.map.call(r.querySelectorAll(":scope > .ap2-cell"), function (c) {
+                return /ap2-na/.test(c.className) ? null : c.getAttribute("data-text");
+              });
+            }),
+            states: Array.prototype.map.call(box.querySelectorAll(".ap2-row:not(.ap2-headrow)"),
+              function (r) { return (/ap2-r-(\w+)/.exec(r.className) || [])[1]; })
+          });
+        });
+        return { cols: head, rows: rows, others: others, label: labelEl.textContent,
                  status: status.textContent,
                  current: (code.querySelector(".ap2-current code") || {}).textContent };
       }

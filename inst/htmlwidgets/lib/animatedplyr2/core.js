@@ -7,7 +7,11 @@
  *
  *   { phase, label,
  *     cols: [{ name, state, was }],
- *     rows: [{ key, state, g, badge, reason, cells: [{ text, state }] }] }
+ *     rows: [{ key, state, g, badge, reason, cells: [{ text, state }] }],
+ *     others: [{ code, dims, cols, rows, hidden_rows, hidden_cols }] }
+ *
+ * `others` is present for steps that read further tables (joins,
+ * bind_rows): each is drawn beside the main table until the step's result.
  *
  * Row keys are stable across frames, which is what lets the player move a
  * row instead of redrawing it. Because this file has no DOM dependency it is
@@ -328,10 +332,41 @@
     return frames;
   }
 
+  /* ---- the other tables of a join or bind_rows ---------------------------- */
+  var OTHER_ROW = { match: "keep", "new": "new", unused: "unused" };
+
+  /* Plain in the first frame, then with the matching columns and each row's
+     fate marked; gone in the last frame, which shows the result alone. */
+  function otherTables(step, phase, isFirst) {
+    if (phase === "after" || phase === "error" || phase === "skipped") return [];
+    return arr(step.others).map(function (o, k) {
+      var T = table(o.table), keys = arr(o.keys);
+      var raw = arr((o.table || {}).rows);
+      var colState = function (n) { return (!isFirst && has(keys, n)) ? "key" : "normal"; };
+      return {
+        code: o.code, dims: arr(o.dims),
+        hidden_rows: T.hidden_rows, hidden_cols: T.hidden_cols,
+        cols: cols(T.cols, colState),
+        rows: drawRows(T, T.rows, T.cols, {
+          key: function (r) { return "o" + k + "_" + r.id; },
+          state: function (r, i) {
+            return isFirst ? "normal" : (OTHER_ROW[raw[i].state] || "normal");
+          },
+          g: function () { return null; },
+          cell: function (r, c) { return colState(c); }
+        })
+      };
+    });
+  }
+
   function buildFrames(step) {
-    if (step.kind === "rowwise") return rowwiseFrames(step);
-    if (step.kind === "collapse") return collapseFrames(step);
-    return plainFrames(step);
+    var frames = step.kind === "rowwise" ? rowwiseFrames(step)
+      : step.kind === "collapse" ? collapseFrames(step)
+      : plainFrames(step);
+    if (arr(step.others).length) {
+      frames.forEach(function (f, i) { f.others = otherTables(step, f.phase, i === 0); });
+    }
+    return frames;
   }
 
   /* What a frame shows, as plain text: visible columns and visible rows. */

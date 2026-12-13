@@ -6,8 +6,12 @@
   earlier and saved to a variable are not visible. `x <- df |> filter(...)`
   followed by `x |> select(...) |> animate()` animates one step.
 * **A function must take the data as its first argument to be a step.**
-  `bind_rows(a, b)`, `tibble(...)`, `read.csv(file)` and similar become part
-  of the source instead.
+  `tibble(...)`, `read.csv(file)`, `rbind(a, b)` and similar become part of
+  the source instead. `bind_rows()` and `bind_cols()` are the exception:
+  their first table is the data and the rest are shown as other tables.
+  Because `a |> bind_rows(b)` and `bind_rows(a, b)` are the same expression
+  to R, both are animated as "start from `a`, then append `b`".
+  `bind_rows(list(a, b))` stays part of the source.
 * **A step must return a data frame.** A pipeline ending in `pull()` or a
   model fit raises an error naming that step.
 * **Database and other lazy tables are not animated.** Steps on a `tbl_lazy`
@@ -34,6 +38,23 @@
   with no arguments, or a filter on a condition that is random and not
   seeded). The set of rows shown as removed is one valid explanation, not
   necessarily the actual one. The animation shows a note when this happens.
+* **Joins and `bind_rows()`: the other table is context, not a pipeline.**
+  It is drawn beside the data with its matching columns and with each row
+  marked as matched, added or unused, but it is shown as it was handed to
+  the step. A pipeline written inside the argument
+  (`left_join(other |> filter(...))`) is not animated.
+* **`semi_join()`, `anti_join()` and `nest_join()` are replayed as an inner
+  join** to find which rows of the other table matched, so their arguments
+  are evaluated once more than other steps'.
+* **Rolling and inequality joins** name the condition in the caption
+  (`score >= min`) but highlight only the columns involved, not the
+  comparison itself.
+* **The other table is not in the Data tab**, and only its first
+  `max_rows` relevant rows are drawn.
+* **Set operations and the `rows_*()` family** (`union()`, `intersect()`,
+  `setdiff()`, `rows_update()`...) are animated as ordinary steps, without
+  the second table. `union()` is shown as before and after only, because it
+  both adds rows and removes duplicates.
 * **Reshaping verbs are not tracked.** `pivot_longer()`, `pivot_wider()`,
   `separate_rows()` and others whose cells move between rows and columns
   are shown as before and after only.
